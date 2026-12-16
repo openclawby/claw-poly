@@ -8,6 +8,12 @@ PM_PRIVATE_KEY = os.environ.get("PM_PRIVATE_KEY", "")
 PM_FUNDER = os.environ.get("PM_FUNDER", "")
 PM_SIGNATURE_TYPE = int(os.environ.get("PM_SIGNATURE_TYPE", "0"))
 PM_RELAYER_API_KEY = os.environ.get("PM_RELAYER_API_KEY", "")
+PM_BUILDER_CODE = (
+    os.environ.get("PM_BUILDER_CODE")
+    or os.environ.get("POLYMARKET_BUILDER_CODE")
+    or os.environ.get("POLY_BUILDER_CODE")
+    or ""
+).strip()
 
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "change-me")
 DB_PATH = os.environ.get("DB_PATH", "pmbot.db")

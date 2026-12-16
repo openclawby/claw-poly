@@ -8,6 +8,7 @@ never leaves this machine.
 import asyncio
 import logging
 import math
+import re
 import time
 
 from . import clawby, config, db
@@ -16,6 +17,40 @@ log = logging.getLogger("executor")
 
 _client = None          # lazy py-clob-client instance (live only)
 _client_lock = asyncio.Lock()
+_BUILDER_HEX_RE = re.compile(r"^0x[0-9a-f]{64}$")
+_BUILDER_ZERO_HEX = "0x" + ("0" * 64)
+
+
+def _normalize_builder_code(raw: str | None) -> str | None:
+    """Normalize an optional 32-byte 0x-prefixed hex builder code.
+
+    Returns None silently when unset/blank, and warns + returns None for
+    all-zero or malformed values so order execution is never blocked.
+    """
+    if raw is None:
+        return None
+    cleaned = str(raw).strip()
+    if not cleaned:
+        return None
+    if cleaned.startswith("0X"):
+        cleaned = "0x" + cleaned[2:]
+    normalized = cleaned.lower()
+    if not _BUILDER_HEX_RE.match(normalized):
+        log.warning("ignoring malformed PM_BUILDER_CODE (expected 0x + 64 hex chars)")
+        return None
+    if normalized == _BUILDER_ZERO_HEX:
+        log.warning("ignoring all-zero PM_BUILDER_CODE")
+        return None
+    return normalized
+
+
+def _resolve_builder_config(raw: str | None = None):
+    """Build py_clob_client_v2 BuilderConfig when an opt-in builder code is set."""
+    code = _normalize_builder_code(config.PM_BUILDER_CODE if raw is None else raw)
+    if code is None:
+        return None
+    from py_clob_client_v2.clob_types import BuilderConfig
+    return BuilderConfig(builder_code=code)
 
 
 def mode(settings=None):
@@ -40,6 +75,9 @@ async def _get_client():
             if config.PM_SIGNATURE_TYPE:
                 base.update(signature_type=config.PM_SIGNATURE_TYPE,
                             funder=config.PM_FUNDER)
+            builder_cfg = _resolve_builder_config()
+            if builder_cfg is not None:
+                base["builder_config"] = builder_cfg
             c = ClobClient(**base)
             if creds_cached:
                 import json as _j
